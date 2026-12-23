@@ -19,7 +19,7 @@ Use a dedicated `agentic-mesh-cli` repository. Developers must be able to instal
 
 ```text
 agentic-mesh-cli/
-├── cli.md
+├── prompts ├── cli.md
 ├── README.md
 ├── pyproject.toml
 ├── uv.lock
@@ -31,7 +31,7 @@ agentic-mesh-cli/
 │   ├── core/          # Profiles, configuration and errors
 │   ├── evaluation/    # Datasets, metrics and run comparison
 │   └── ui/            # Console output and optional dashboard
-├── evals/
+├── evals/             # YAML evaluation datasets (e.g., general-knowledge.yaml) for mesh eval
 └── tests/
 ```
 
