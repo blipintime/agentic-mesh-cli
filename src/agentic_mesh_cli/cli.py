@@ -10,6 +10,7 @@ import typer
 from agentic_mesh_cli import __version__
 from agentic_mesh_cli.commands.auth import login_command, logout_command, whoami_command
 from agentic_mesh_cli.commands.config import config_app, use_profile
+from agentic_mesh_cli.commands.invoke import invoke_command
 from agentic_mesh_cli.core.errors import ExitCode, MeshError
 from agentic_mesh_cli.ui.console import OutputContext
 
@@ -78,6 +79,7 @@ app.command("whoami", help="Show active profile, URL, credential source, and ver
     whoami_command
 )
 app.command("logout", help="Remove locally stored credentials for a profile.")(logout_command)
+app.command("invoke", epilog="Example: mesh invoke monthly.report --json")(invoke_command)
 
 
 def run() -> None:

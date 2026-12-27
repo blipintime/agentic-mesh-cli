@@ -1,7 +1,9 @@
-"""HTTP client for Agentic Mesh gateway authentication and session verification."""
+"""HTTP client for Agentic Mesh gateway authentication and service invocation."""
 
 from __future__ import annotations
 
+import json
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
@@ -14,6 +16,24 @@ DEFAULT_TIMEOUT_SECONDS = 35.0
 RENEW_TOKEN_HINT = (
     "Run `mesh login` to renew your token, or update AGENTIC_MESH_ACCESS_TOKEN if set."
 )
+
+
+def _invocation_error_detail(payload: object) -> str:
+    if not isinstance(payload, dict):
+        return ""
+    detail = payload.get("detail")
+    if isinstance(detail, str):
+        return detail
+    if not isinstance(detail, list):
+        return ""
+
+    messages = []
+    for error in detail:
+        if isinstance(error, dict) and isinstance(error.get("msg"), str):
+            location = error.get("loc")
+            field = ".".join(map(str, location)) if isinstance(location, list) else ""
+            messages.append(f"{field}: {error['msg']}" if field else error["msg"])
+    return "; ".join(messages)
 
 
 class LoginResponse(BaseModel):
@@ -80,6 +100,7 @@ class GatewayClient:
         token: str | None = None,
         json_body: dict[str, object] | None = None,
         headers: dict[str, str] | None = None,
+        expect_json: bool = False,
     ) -> httpx.Response:
         url = build_endpoint_url(self.base_url, path)
         self._assert_same_origin(url)
@@ -89,7 +110,17 @@ class GatewayClient:
             req_headers["Authorization"] = f"Bearer {token}"
 
         try:
-            response = self._client.request(method, url, json=json_body, headers=req_headers)
+            with self._client.stream(method, url, json=json_body, headers=req_headers) as response:
+                media_type = response.headers.get("content-type", "").partition(";")[0].strip()
+                if (
+                    expect_json
+                    and response.is_success
+                    and media_type.lower() == "text/event-stream"
+                ):
+                    raise MeshError(
+                        "The gateway returned a streaming response. `mesh invoke` expects JSON."
+                    )
+                response.read()
         except httpx.RequestError as exc:
             raise MeshError(
                 f"Could not reach gateway at {self.base_url}: {exc}",
@@ -109,6 +140,51 @@ class GatewayClient:
             )
 
         return response
+
+    def invoke(self, service: str, inputs: dict[str, Any], token: str) -> dict[str, Any]:
+        """Send a JSON invocation and return the complete response envelope."""
+        response = self.request(
+            "POST",
+            "/api/invoke",
+            token=token,
+            json_body={"service": service, "input": inputs},
+            headers={"Accept": "application/json"},
+            expect_json=True,
+        )
+        status = response.status_code
+        if status == 401:
+            raise AuthError("Token rejected by gateway (HTTP 401).", hint=RENEW_TOKEN_HINT)
+
+        try:
+            payload = response.json()
+            if response.is_success:
+                # The standard decoder accepts non-finite numbers, which cannot be emitted as JSON.
+                json.dumps(payload, allow_nan=False)
+        except (ValueError, RecursionError):
+            payload = None
+
+        if not response.is_success:
+            message = {
+                404: "Service or invoke endpoint not found",
+                422: "Gateway rejected the service ID or input",
+                503: "Gateway service unavailable",
+            }.get(status, "Invocation failed")
+            hint = {
+                404: "Check the service ID, gateway URL, and whether the service is enabled.",
+                422: "Check the service's required fields and value types.",
+                503: "Check the gateway configuration and optional service dependencies.",
+            }.get(status)
+            detail = _invocation_error_detail(payload)
+            suffix = f": {detail}" if detail else "."
+            raise MeshError(f"{message} for {service!r} (HTTP {status}){suffix}", hint=hint)
+
+        if (
+            not isinstance(payload, dict)
+            or payload.get("service") != service
+            or "output" not in payload
+        ):
+            raise MeshError(f"Gateway returned an invalid invocation response for {service!r}.")
+        return payload
 
     def login(self, username: str, password: str) -> LoginResponse:
         """Authenticate against POST /api/fe_login using fe_username and fe_password."""

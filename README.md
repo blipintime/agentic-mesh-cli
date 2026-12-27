@@ -27,6 +27,7 @@ No FastAPI, Gemini, ADK, LangChain, Qdrant, or Neo4j dependencies are required o
 ## Supported Gateway Versions
 
 - Compatible with `agentic-mesh-api` exposing `POST /api/fe_login` and `GET /api/fe_session` (verified against the local `agentic-mesh-api` checkout).
+- Service invocation requires `POST /api/invoke` with JSON responses, verified against gateway commit `aa137ef`.
 
 ## Profiles and Authentication
 
@@ -57,18 +58,35 @@ mesh logout
 - For CI/non-interactive usage, set `AGENTIC_MESH_ACCESS_TOKEN` without running `mesh login`.
 - `GET /api/fe_session` returns `{"logged_in": true}` without a username, so `mesh whoami` reports server verification status rather than an unverified identity.
 
+## Invoke a Service
+
+```bash
+mesh invoke animal.name
+mesh invoke monthly.report --json | jq '.output.total_revenue'
+mesh invoke agentops.time --profile staging --input '{"timezone":"Asia/Tokyo"}'
+mesh invoke reference.lookup --input '{"query":"What color is the sky?"}'
+mesh invoke qa.answer --file request.json
+printf '%s' '{"query":"Explain RAG"}' | mesh invoke qa.answer --stdin
+```
+
+Use one input mode at a time. `--input` takes an inline JSON object, `--file` reads a UTF-8 JSON file, and `--stdin` reads piped JSON. With no input option, `mesh` sends `{}`. The object is sent to the selected gateway and may reach a model provider, depending on the service.
+
+By default, stdout contains the `output` value as formatted JSON. Add `--json` to emit the full response, including the service ID and any extra gateway fields. Diagnostics go to stderr. `--profile` works before or after `invoke`.
+
+Service IDs and input fields are validated by the gateway. `agentops.time` must be enabled, and `reference.lookup` requires a corresponding A2A peer entry. A `404` can indicate an unknown or disabled service. A `422` reports gateway validation errors, and a `503` can indicate missing gateway configuration or dependencies. For `401`, renew the token with `mesh login` for the selected profile or update `AGENTIC_MESH_ACCESS_TOKEN`.
+
 ## Exit Codes
 
 | Code | Meaning |
 | --- | --- |
 | `0` | Success |
 | `1` | Operational failure |
-| `2` | Usage error (invalid flags, URL, or profile) |
+| `2` | Usage error (invalid flags, JSON input, URL, or profile) |
 | `3` | Failed evaluation thresholds |
 | `4` | Authentication failure (missing, expired, or rejected token) |
 | `130` | Interrupted (`Ctrl+C`) |
 
 ## Known Limitations
 
-- Currently implemented: Step 1 (scaffold & CLI skeleton) and Step 2 (profiles & authentication).
-- `invoke`, `ask`, `doctor`, `services`, `agents`, `compare`, `benchmark`, `eval`, `rag`, `graph`, `trace`, `dev`, `chat`, and `dashboard` are planned for subsequent steps.
+- `mesh invoke` supports services that return JSON. Streaming responses such as `qa.answer.streaming` are planned for `mesh ask --stream`.
+- `ask`, `doctor`, `services`, `agents`, `compare`, `benchmark`, `eval`, `rag`, `graph`, `trace`, `dev`, `chat`, and `dashboard` are planned for subsequent steps.

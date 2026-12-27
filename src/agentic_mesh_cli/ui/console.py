@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from rich.console import Console
+from rich.markup import escape
 
 
 @dataclass
@@ -61,6 +62,6 @@ class OutputContext:
                 err["hint"] = hint
             print(json.dumps(err), file=sys.stderr)
             return
-        self.stderr.print(f"[red]Error:[/red] {message}")
+        self.stderr.print(f"[red]Error:[/red] {escape(message)}")
         if hint:
-            self.stderr.print(f"[dim]Hint:[/dim] {hint}")
+            self.stderr.print(f"[dim]Hint:[/dim] {escape(hint)}")
