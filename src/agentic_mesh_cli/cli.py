@@ -8,6 +8,7 @@ from typing import Annotated
 import typer
 
 from agentic_mesh_cli import __version__
+from agentic_mesh_cli.commands.agents import agents_app
 from agentic_mesh_cli.commands.ask import ask_command
 from agentic_mesh_cli.commands.auth import login_command, logout_command, whoami_command
 from agentic_mesh_cli.commands.config import config_app, use_profile
@@ -74,6 +75,7 @@ def main_callback(
 
 
 app.add_typer(config_app, name="config")
+app.add_typer(agents_app, name="agents")
 app.command("use", help="Set the active default profile.")(use_profile)
 app.command("login", help="Authenticate and store a bearer token in the OS keyring.")(login_command)
 app.command("whoami", help="Show active profile, URL, credential source, and verification status.")(

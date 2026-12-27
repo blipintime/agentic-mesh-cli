@@ -29,6 +29,7 @@ No FastAPI, Gemini, ADK, LangChain, Qdrant, or Neo4j dependencies are required o
 - Compatible with `agentic-mesh-api` exposing `POST /api/fe_login` and `GET /api/fe_session` (verified against the local `agentic-mesh-api` checkout).
 - Service invocation requires `POST /api/invoke` with JSON responses, verified against gateway commit `aa137ef`.
 - `mesh ask` uses the QA services on `POST /api/invoke`, including SSE for `--stream`, verified against gateway commit `aa137ef`.
+- `mesh agents` uses the public Agent Card and A2A 1.0 HTTP+JSON message endpoint, verified against gateway commit `aa137ef`.
 
 ## Profiles and Authentication
 
@@ -96,6 +97,27 @@ git diff --staged | mesh ask "Review these changes"
 
 The gateway needs a Gemini API key for its local QA services and its LangChain dependencies for `--other`.
 
+## Work with A2A Agents
+
+```bash
+mesh config add reference-agent --url https://agent.example.com
+mesh agents inspect https://agent.example.com --json
+mesh agents ping https://agent.example.com
+mesh agents validate reference-agent
+mesh agents --profile local list
+mesh login --profile local
+mesh agents send local "Pick an animal"
+mesh agents send local monthly.report --json | jq '.response.message.parts[0].data'
+```
+
+`inspect`, `ping`, `validate`, and `send` accept a base URL, a direct card URL ending in `.json`, or a saved profile name. For base URLs, the CLI fetches `/.well-known/agent-card.json` under any configured path prefix. `inspect` shows the card, including its advertised versions, interfaces, and capabilities. `validate` checks the card's name and capabilities and looks for a usable A2A 1.0 HTTP+JSON interface. `ping` reports whether the card endpoint responded and how long it took to receive HTTP headers, even when the HTTP status or card is invalid. These commands use only the public card GET. In JSON mode, `connected`, `http_status`, `latency_ms`, `transport_error`, and `protocol_error` report the outcome independently.
+
+`send` uses the interface URL from the card and posts to its `/message:send` route with `A2A-Version: 1.0` and a fresh message ID. The Mesh gateway advertises `/a2a`. It returns a text part for an animal name and a data part for `monthly.report`. The CLI prints text parts as text and data parts as JSON. With `--json`, the original reply is under `response`, alongside the HTTP measurements. The CLI supports direct message replies with text or data parts.
+
+Agent URLs require HTTPS outside loopback. The card is fetched without a bearer token. Messages go to the card's origin, and redirects are disabled. Stored credentials are looked up using the destination's base URL and the selected profile. `AGENTIC_MESH_ACCESS_TOKEN` applies only to the gateway selected by `AGENTIC_MESH_API_URL`, or by the active profile or default URL when the environment URL is unset. For another authenticated agent, save its base URL as a profile and use `mesh login --profile <name>` if it exposes the Mesh login endpoint.
+
+`list` calls `GET /api/agents` on the selected gateway. Gateway commit `aa137ef` keeps federated peer registrations server-side and does not publish that route. The command reports that the registry is unavailable and exits with code 1 on that gateway. Direct agent commands work independently of the registry.
+
 ## Exit Codes
 
 | Code | Meaning |
@@ -110,4 +132,4 @@ The gateway needs a Gemini API key for its local QA services and its LangChain d
 ## Known Limitations
 
 - `mesh invoke` supports services that return JSON. Use `mesh ask --stream` for streaming QA.
-- `doctor`, `services`, `agents`, `compare`, `benchmark`, `eval`, `rag`, `graph`, `trace`, `dev`, `chat`, and `dashboard` are planned for subsequent steps.
+- `doctor`, `services`, `compare`, `benchmark`, `eval`, `rag`, `graph`, `trace`, `dev`, `chat`, and `dashboard` are planned for subsequent steps.
