@@ -9,10 +9,13 @@ from dataclasses import dataclass
 import keyring
 from keyring.errors import KeyringError, PasswordDeleteError
 
-from agentic_mesh_cli.core.config import validate_and_normalize_url
-from agentic_mesh_cli.core.errors import MeshError
+from agentic_mesh_cli.core.config import EnvSettings, ResolvedTarget, validate_and_normalize_url
+from agentic_mesh_cli.core.errors import AuthError, MeshError
 
 KEYRING_SERVICE = "agentic-mesh-cli"
+RENEW_TOKEN_HINT = (
+    "Run `mesh login` to renew your token, or update AGENTIC_MESH_ACCESS_TOKEN if set."
+)
 
 
 @dataclass(frozen=True)
@@ -93,6 +96,24 @@ def load_credential(profile: str, url: str) -> StoredCredential | None:
         )
     except ValueError:
         return None
+
+
+def require_access_token(target: ResolvedTarget, env: EnvSettings) -> str:
+    """Get a bearer token for a gateway request, honoring the environment override."""
+    if env.access_token:
+        return env.access_token
+    credential = load_credential(target.profile, target.url)
+    if credential is None:
+        raise AuthError(
+            f"No credentials configured for profile {target.profile!r}.",
+            hint="Run `mesh login --profile <profile>` or set AGENTIC_MESH_ACCESS_TOKEN.",
+        )
+    if credential.is_expired():
+        raise AuthError(
+            f"Stored token for profile {target.profile!r} has expired.",
+            hint=RENEW_TOKEN_HINT,
+        )
+    return credential.access_token
 
 
 def delete_credential(profile: str, url: str) -> bool:

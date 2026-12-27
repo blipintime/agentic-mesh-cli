@@ -28,6 +28,7 @@ No FastAPI, Gemini, ADK, LangChain, Qdrant, or Neo4j dependencies are required o
 
 - Compatible with `agentic-mesh-api` exposing `POST /api/fe_login` and `GET /api/fe_session` (verified against the local `agentic-mesh-api` checkout).
 - Service invocation requires `POST /api/invoke` with JSON responses, verified against gateway commit `aa137ef`.
+- `mesh ask` uses the QA services on `POST /api/invoke`, including SSE for `--stream`, verified against gateway commit `aa137ef`.
 
 ## Profiles and Authentication
 
@@ -75,6 +76,26 @@ By default, stdout contains the `output` value as formatted JSON. Add `--json` t
 
 Service IDs and input fields are validated by the gateway. `agentops.time` must be enabled, and `reference.lookup` requires a corresponding A2A peer entry. A `404` can indicate an unknown or disabled service. A `422` reports gateway validation errors, and a `503` can indicate missing gateway configuration or dependencies. For `401`, renew the token with `mesh login` for the selected profile or update `AGENTIC_MESH_ACCESS_TOKEN`.
 
+## Ask a Question
+
+```bash
+mesh ask "What is ADK?"
+mesh ask "What is ADK?" --other "What is LangChain?"
+mesh ask "How does retrieval work?" --stream --verbose
+mesh ask "How does retrieval work?" --stream --json | jq -r '.output.answer'
+git diff --staged | mesh ask "Review these changes"
+```
+
+`--other` sends two questions in parallel to the LangChain service and prints the answers in question order. Use `--profile` to select a gateway. Each question is limited to 4,000 characters, counted in UTF-16 code units to match the frontend. Piped stdin is appended to the first question, and its separator and text count toward that question's limit. For larger input, pipe only the lines relevant to the question.
+
+**Privacy:** Piped content goes to the selected gateway and may reach a model provider. Review diffs, logs, and files for secrets or sensitive data before piping them into `mesh ask`.
+
+`--stream` writes answer chunks to stdout as they arrive and status messages to stderr. With `--json`, stdout receives one document on success with the final answer in `output.answer` and timing in `metadata`. Use `--quiet` to suppress status messages or `--verbose` to show time to first text and total elapsed time. A stream error or a disconnect before completion exits with code 1, even if some text has already been printed. Press Ctrl+C to cancel with exit code 130. `--other` and `--stream` cannot be combined.
+
+`--timeout SECONDS` sets the HTTP timeout, including how long each read can wait for data. The default is 35 seconds for regular questions and 135 seconds for streams, allowing time for the gateway's default 120-second stream deadline.
+
+The gateway needs a Gemini API key for its local QA services and its LangChain dependencies for `--other`.
+
 ## Exit Codes
 
 | Code | Meaning |
@@ -88,5 +109,5 @@ Service IDs and input fields are validated by the gateway. `agentops.time` must 
 
 ## Known Limitations
 
-- `mesh invoke` supports services that return JSON. Streaming responses such as `qa.answer.streaming` are planned for `mesh ask --stream`.
-- `ask`, `doctor`, `services`, `agents`, `compare`, `benchmark`, `eval`, `rag`, `graph`, `trace`, `dev`, `chat`, and `dashboard` are planned for subsequent steps.
+- `mesh invoke` supports services that return JSON. Use `mesh ask --stream` for streaming QA.
+- `doctor`, `services`, `agents`, `compare`, `benchmark`, `eval`, `rag`, `graph`, `trace`, `dev`, `chat`, and `dashboard` are planned for subsequent steps.

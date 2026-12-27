@@ -8,6 +8,7 @@ from typing import Annotated
 import typer
 
 from agentic_mesh_cli import __version__
+from agentic_mesh_cli.commands.ask import ask_command
 from agentic_mesh_cli.commands.auth import login_command, logout_command, whoami_command
 from agentic_mesh_cli.commands.config import config_app, use_profile
 from agentic_mesh_cli.commands.invoke import invoke_command
@@ -80,6 +81,7 @@ app.command("whoami", help="Show active profile, URL, credential source, and ver
 )
 app.command("logout", help="Remove locally stored credentials for a profile.")(logout_command)
 app.command("invoke", epilog="Example: mesh invoke monthly.report --json")(invoke_command)
+app.command("ask", epilog='Example: mesh ask "How does retrieval work?" --stream')(ask_command)
 
 
 def run() -> None:

@@ -9,11 +9,10 @@ from typing import Annotated, Any
 import typer
 from rich.markup import escape
 
-from agentic_mesh_cli.client.gateway import RENEW_TOKEN_HINT, GatewayClient
+from agentic_mesh_cli.client.gateway import GatewayClient
 from agentic_mesh_cli.core.config import load_env_settings, resolve_target
-from agentic_mesh_cli.core.credentials import load_credential
+from agentic_mesh_cli.core.credentials import require_access_token
 from agentic_mesh_cli.core.errors import (
-    AuthError,
     InterruptedError,
     MeshError,
     UsageError,
@@ -72,21 +71,7 @@ def invoke_command(
         env = load_env_settings()
         target = resolve_target(profile=profile if profile is not None else out.profile, env=env)
 
-        token = env.access_token
-        if not token:
-            credential = load_credential(target.profile, target.url)
-            if credential is None:
-                raise AuthError(
-                    f"No credentials configured for profile {target.profile!r}.",
-                    hint="Run `mesh login --profile <profile>` or set AGENTIC_MESH_ACCESS_TOKEN.",
-                )
-            if credential.is_expired():
-                raise AuthError(
-                    f"Stored token for profile {target.profile!r} has expired.",
-                    hint=RENEW_TOKEN_HINT,
-                )
-            token = credential.access_token
-
+        token = require_access_token(target, env)
         out.debug(escape(f"Invoking {service!r} on {target.url} (profile {target.profile!r})."))
         with GatewayClient(target.url) as client:
             result = client.invoke(service, inputs, token)
