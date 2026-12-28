@@ -17,6 +17,9 @@ dependencies = [
     "pydantic-settings>=2.7",
     "platformdirs>=4.3",
     "keyring>=25.6",
+    "PyYAML>=6.0.2",
+    "jsonschema>=4.22",
+    "referencing>=0.28.4",
 ]
 
 [project.optional-dependencies]

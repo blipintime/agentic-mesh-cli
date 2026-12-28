@@ -1,0 +1,8 @@
+name: General knowledge
+cases:
+  - id: capital-france
+    query: What is the capital of France?
+    contains: ["Paris"]
+  - id: arithmetic
+    query: What is 24 multiplied by 12?
+    contains: ["288"]

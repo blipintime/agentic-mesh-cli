@@ -12,6 +12,7 @@ from agentic_mesh_cli.commands.agents import agents_app
 from agentic_mesh_cli.commands.ask import ask_command
 from agentic_mesh_cli.commands.auth import login_command, logout_command, whoami_command
 from agentic_mesh_cli.commands.config import config_app, use_profile
+from agentic_mesh_cli.commands.eval import eval_app
 from agentic_mesh_cli.commands.invoke import invoke_command
 from agentic_mesh_cli.core.errors import ExitCode, MeshError
 from agentic_mesh_cli.ui.console import OutputContext
@@ -76,6 +77,7 @@ def main_callback(
 
 app.add_typer(config_app, name="config")
 app.add_typer(agents_app, name="agents")
+app.add_typer(eval_app, name="eval")
 app.command("use", help="Set the active default profile.")(use_profile)
 app.command("login", help="Authenticate and store a bearer token in the OS keyring.")(login_command)
 app.command("whoami", help="Show active profile, URL, credential source, and verification status.")(

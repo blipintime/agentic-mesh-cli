@@ -29,6 +29,7 @@ No FastAPI, Gemini, ADK, LangChain, Qdrant, or Neo4j dependencies are required o
 - Compatible with `agentic-mesh-api` exposing `POST /api/fe_login` and `GET /api/fe_session` (verified against the local `agentic-mesh-api` checkout).
 - Service invocation requires `POST /api/invoke` with JSON responses, verified against gateway commit `aa137ef`.
 - `mesh ask` uses the QA services on `POST /api/invoke`, including SSE for `--stream`, verified against gateway commit `aa137ef`.
+- `mesh eval` uses the same JSON invocation route. The starter dataset uses `qa.answer`, which requires a Gemini API key on the gateway.
 - `mesh agents` uses the public Agent Card and A2A 1.0 HTTP+JSON message endpoint, verified against gateway commit `aa137ef`.
 
 ## Profiles and Authentication
@@ -118,6 +119,43 @@ Agent URLs require HTTPS outside loopback. The card is fetched without a bearer 
 
 `list` calls `GET /api/agents` on the selected gateway. Gateway commit `aa137ef` keeps federated peer registrations server-side and does not publish that route. The command reports that the registry is unavailable and exits with code 1 on that gateway. Direct agent commands work independently of the registry.
 
+## Evaluate a Service
+
+```bash
+mesh eval run evals/general-knowledge.yaml --service qa.answer --save baseline
+mesh eval run evals/general-knowledge.yaml --service qa.answer --save candidate
+mesh eval compare baseline candidate
+mesh eval run evals/ --service qa.answer --min-pass-rate 0.90 --max-avg-latency 5 --json > results.json
+```
+
+Pass a YAML file or a directory. The command reads the immediate `.yaml` and `.yml` files in filename order and sends one `{"query": "..."}` request per case. Case IDs must be unique across the run. Use the active profile or pass `--profile` to `eval run`. In CI, set `AGENTIC_MESH_ACCESS_TOKEN` for the selected gateway. Queries go to the gateway and may reach a model provider.
+
+Each file has a `name` and a `cases` list. Each case has an `id`, a `query`, and at least one assertion. This example applies all three assertions to the same result.
+
+```yaml
+name: Answer contract
+cases:
+  - id: city
+    query: Reply with only the name of the capital of France.
+    contains: [Paris]
+    exact: {answer: Paris}
+    schema:
+      type: object
+      required: [answer]
+      properties:
+        answer: {type: string}
+```
+
+- `contains` requires every listed phrase as a case-sensitive substring of the string output or `output.answer`.
+- `exact` compares the complete JSON `output` value, including scalar values and `null`.
+- `schema` validates `output` against JSON Schema Draft 2020-12. Put referenced definitions in the schema itself, for example under `$defs`.
+
+Pass rate is the number of passing cases divided by the number attempted. Average latency is the mean client-observed invocation time in seconds across all attempts, including gateway errors. The run reports assertion failures and gateway invocation errors separately. It exits with `3` for an empty dataset or a missed threshold and with `1` for gateway invocation errors when no threshold was missed. An authentication failure exits with `4`. To gate CI on assertion failures, set `--min-pass-rate`.
+
+`--save NAME` writes a JSON report to `eval-runs/NAME.json` beside the CLI configuration file, including when a completed run fails a threshold. Reports include case IDs, a hash of the dataset contents, run settings, case outcomes, and request latency. `eval compare` reads the reports locally, matches cases by ID, and flags a dataset hash mismatch. Use `--json` on either subcommand for one report on stdout and diagnostics on stderr.
+
+Future semantic and retrieval evaluations could use Pydantic Evals, DeepEval, Ragas, or Promptfoo.
+
 ## Exit Codes
 
 | Code | Meaning |
@@ -125,11 +163,11 @@ Agent URLs require HTTPS outside loopback. The card is fetched without a bearer 
 | `0` | Success |
 | `1` | Operational failure |
 | `2` | Usage error (invalid flags, JSON input, URL, or profile) |
-| `3` | Failed evaluation thresholds |
+| `3` | Failed evaluation thresholds or an empty evaluation dataset |
 | `4` | Authentication failure (missing, expired, or rejected token) |
 | `130` | Interrupted (`Ctrl+C`) |
 
 ## Known Limitations
 
 - `mesh invoke` supports services that return JSON. Use `mesh ask --stream` for streaming QA.
-- `doctor`, `services`, `compare`, `benchmark`, `eval`, `rag`, `graph`, `trace`, `dev`, `chat`, and `dashboard` are planned for subsequent steps.
+- `doctor`, `services`, `compare`, `benchmark`, `rag`, `graph`, `trace`, `dev`, `chat`, and `dashboard` are planned for subsequent steps.
